@@ -3138,6 +3138,9 @@ void AmsBackendAfc::apply_lane_status(int slot_index, const std::string& lane_na
     if (data.loaded_to_hub) {
         sensors.loaded_to_hub = *data.loaded_to_hub;
     }
+    if (data.tool_loaded) {
+        sensors.tool_loaded = *data.tool_loaded;
+    }
     if (data.buffer_status) {
         sensors.buffer_status = *data.buffer_status;
     }
@@ -3268,11 +3271,12 @@ void AmsBackendAfc::apply_lane_status(int slot_index, const std::string& lane_na
     const SlotStatus status_at_frame_start = slot.status;
 
     // Only recompute status when the frame says something about presence.
-    // Partial updates (e.g., weight-only) must not regress the slot from
-    // LOADED to AVAILABLE by defaulting tool_loaded to false.
+    // A frame carries only the fields that changed, so tool_loaded is the
+    // lane's last reading: AFC can move a tooled lane's status to "Loaded"
+    // with tool_loaded unchanged, and that frame must not read as hub-only.
     if (data.presence_reading) {
-        slot.status = afc::lane_slot_status(data.tool_loaded.value_or(false),
-                                            data.status.value_or(""), sensors.prep, sensors.load);
+        slot.status = afc::lane_slot_status(sensors.tool_loaded, data.status.value_or(""),
+                                            sensors.prep, sensors.load);
     }
 
     // The empty -> loaded edge. Both LOADED (toolhead) and AVAILABLE (hub) mean filament is

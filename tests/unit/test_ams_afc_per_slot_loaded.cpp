@@ -170,6 +170,13 @@ TEST_CASE("AFC slot_is_actively_loaded follows the lane AFC seated, not current_
         CHECK_FALSE(afc.slot_is_actively_loaded(0));
     }
 
+    SECTION("a frame that only moves the status keeps the lane at the toolhead") {
+        // Moonraker sends what changed: AFC moving a tooled lane to "Loaded"
+        // leaves tool_loaded, still true, out of the frame.
+        afc.feed_stepper("lane1", {{"status", "Loaded"}});
+        CHECK(afc.get_slot_info(0).status == SlotStatus::LOADED);
+    }
+
     SECTION("unload clears it on the lane, not just on the aggregate") {
         afc.feed_stepper("lane1", idle_lane());
         afc.force_aggregate(0, true); // aggregate not yet caught up
