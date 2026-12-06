@@ -5977,6 +5977,7 @@ translations:
   This screen goes on once the printer is back.: "Esta pantalla continuará cuando la impresora vuelva."
   This sets the nozzle size in the printer config.: "Esto establece el tamaño de la boquilla en la configuración de la impresora."
   This slot feeds no tool: 'Esta ranura no alimenta ninguna herramienta'
+  This spool can load into either toolhead.: 'Esta bobina puede cargarse en cualquiera de los dos cabezales.'
   This spool ran out, so the CFS cannot pull the leftover filament back.: 'Esta bobina se agotó, así que el CFS no puede retraer el filamento sobrante.'
   This spool's details haven't loaded from Spoolman yet. Try Save again.: 'Los detalles de esta bobina aún no se han cargado desde Spoolman. Vuelve a pulsar Guardar.'
   This system does not support bypass mode: 'Este sistema no es compatible con el modo bypass'

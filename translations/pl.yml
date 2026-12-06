@@ -6158,6 +6158,7 @@ translations:
   This screen goes on once the printer is back.: "Ten ekran będzie kontynuował, gdy drukarka wróci."
   This sets the nozzle size in the printer config.: "Ustawia rozmiar dyszy w konfiguracji drukarki."
   This slot feeds no tool: Ten slot nie zasila żadnego narzędzia
+  This spool can load into either toolhead.: 'Tę szpulę można załadować do dowolnej z dwóch głowic.'
   This spool ran out, so the CFS cannot pull the leftover filament back.: Ta szpula się skończyła, więc CFS nie może cofnąć pozostałego filamentu.
   This spool's details haven't loaded from Spoolman yet. Try Save again.: Dane tej szpuli nie wczytały się jeszcze ze Spoolman. Spróbuj Zapisz ponownie.
   This system does not support bypass mode: Ten system nie obsługuje trybu obejścia

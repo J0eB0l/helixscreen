@@ -5737,6 +5737,7 @@
   <translation tag="This screen goes on once the printer is back." pt="Esta tela continua assim que a impressora voltar."/>
   <translation tag="This sets the nozzle size in the printer config." pt="Isto define o tamanho do bico na configuração da impressora."/>
   <translation tag="This slot feeds no tool" pt="Este slot não alimenta nenhuma ferramenta"/>
+  <translation tag="This spool can load into either toolhead." pt="Este carretel pode ser carregado em qualquer um dos dois cabeçotes."/>
   <translation tag="This spool ran out, so the CFS cannot pull the leftover filament back." pt="Este carretel acabou, então o CFS não consegue recolher o filamento restante."/>
   <translation tag="This spool&apos;s details haven&apos;t loaded from Spoolman yet. Try Save again." pt="Os detalhes deste carretel ainda não foram carregados do Spoolman. Toque em Salvar novamente."/>
   <translation tag="This system does not support bypass mode" pt="Este sistema não oferece suporte ao modo bypass"/>

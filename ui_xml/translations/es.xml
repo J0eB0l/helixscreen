@@ -5737,6 +5737,7 @@
   <translation tag="This screen goes on once the printer is back." es="Esta pantalla continuará cuando la impresora vuelva."/>
   <translation tag="This sets the nozzle size in the printer config." es="Esto establece el tamaño de la boquilla en la configuración de la impresora."/>
   <translation tag="This slot feeds no tool" es="Esta ranura no alimenta ninguna herramienta"/>
+  <translation tag="This spool can load into either toolhead." es="Esta bobina puede cargarse en cualquiera de los dos cabezales."/>
   <translation tag="This spool ran out, so the CFS cannot pull the leftover filament back." es="Esta bobina se agotó, así que el CFS no puede retraer el filamento sobrante."/>
   <translation tag="This spool&apos;s details haven&apos;t loaded from Spoolman yet. Try Save again." es="Los detalles de esta bobina aún no se han cargado desde Spoolman. Vuelve a pulsar Guardar."/>
   <translation tag="This system does not support bypass mode" es="Este sistema no es compatible con el modo bypass"/>

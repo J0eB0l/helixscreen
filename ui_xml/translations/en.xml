@@ -5737,6 +5737,7 @@
   <translation tag="This screen goes on once the printer is back." en="This screen goes on once the printer is back."/>
   <translation tag="This sets the nozzle size in the printer config." en="This sets the nozzle size in the printer config."/>
   <translation tag="This slot feeds no tool" en="This slot feeds no tool"/>
+  <translation tag="This spool can load into either toolhead." en="This spool can load into either toolhead."/>
   <translation tag="This spool ran out, so the CFS cannot pull the leftover filament back." en="This spool ran out, so the CFS cannot pull the leftover filament back."/>
   <translation tag="This spool&apos;s details haven&apos;t loaded from Spoolman yet. Try Save again." en="This spool&apos;s details haven&apos;t loaded from Spoolman yet. Try Save again."/>
   <translation tag="This system does not support bypass mode" en="This system does not support bypass mode"/>

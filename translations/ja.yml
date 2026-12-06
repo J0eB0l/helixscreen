@@ -5977,6 +5977,7 @@ translations:
   This screen goes on once the printer is back.: "プリンターが復帰すると、この画面で続行します。"
   This sets the nozzle size in the printer config.: "プリンターの設定でノズルサイズを設定します。"
   This slot feeds no tool: 'このスロットはどのツールにも供給しません'
+  This spool can load into either toolhead.: 'このスプールはどちらのツールヘッドにも装填できます。'
   This spool ran out, so the CFS cannot pull the leftover filament back.: 'このスプールは使い切られたため、CFS は残ったフィラメントを引き戻せません。'
   This spool's details haven't loaded from Spoolman yet. Try Save again.: 'このスプールの詳細はまだSpoolmanから読み込まれていません。もう一度保存してください。'
   This system does not support bypass mode: 'このシステムはバイパスモードに対応していません'

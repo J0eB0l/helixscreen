@@ -12,6 +12,7 @@
 #include "ui_error_reporting.h"
 #include "ui_event_safety.h"
 #include "ui_manual_pull_prompt.h"
+#include "ui_modal.h"
 #include "ui_open_instances.h"
 #include "ui_spool_canvas.h"
 #include "ui_step_progress.h"
@@ -22,6 +23,7 @@
 #include "active_material_provider.h"
 #include "ams_backend.h"
 #include "ams_gate_selector.h"
+#include "ams_load_head_choice.h"
 #include "ams_narration_matcher.h"
 #include "ams_state.h"
 #include "ams_step_model.h"
@@ -34,6 +36,7 @@
 #include "core/observer_factory.h"
 #include "core/static_subject_registry.h"
 #include "core/subject.h"
+#include "display_numbering.h"
 #include "filament_database.h"
 #include "filament_op_dispatch.h"
 #include "filament_op_execute.h"
@@ -112,7 +115,7 @@ void release_operation() {
 /// A tier-1 load, re-planned against the backend as it is now: it runs after a
 /// preheat the firmware may have picked up or dropped a tool during, which
 /// flips load-vs-swap. Needs no sidebar, so it runs after the AMS panel closes.
-void dispatch_backend_load(int slot_index, FilamentOpTicket ticket) {
+void dispatch_backend_load(int slot_index, FilamentOpTicket ticket, std::optional<int> head) {
     AmsBackend* backend = AmsState::instance().get_backend();
     if (!backend) {
         spdlog::warn("[AmsSidebar] Backend vanished before load dispatch (slot {})", slot_index);
@@ -147,8 +150,16 @@ void dispatch_backend_load(int slot_index, FilamentOpTicket ticket) {
         break;
     case AmsCall::Load:
     default: // plan_load yields no other tier-1 call
-        spdlog::info("[AmsSidebar] Loading slot {} directly", plan.ams_arg);
-        error = backend->load_filament(plan.ams_arg);
+        if (head) {
+            spdlog::info("[AmsSidebar] Slot {} loads into head {}", plan.ams_arg, *head);
+            auto* chooser = backend->as<helix::ILoadHeadChoice>();
+            error = chooser ? chooser->set_load_head(plan.ams_arg, *head)
+                            : AmsErrorHelper::not_supported("Choosing the head a load feeds");
+        }
+        if (error.success()) {
+            spdlog::info("[AmsSidebar] Loading slot {} directly", plan.ams_arg);
+            error = backend->load_filament(plan.ams_arg);
+        }
         break;
     }
     if (!error.success()) {
@@ -1947,7 +1958,7 @@ AmsOperationSidebar::macro_temp_prefill(helix::ui::FilamentMacroOp op, int slot_
                                           nozzle.floor_c, nozzle.ceiling_c);
 }
 
-void AmsOperationSidebar::handle_load_with_preheat(int slot_index) {
+void AmsOperationSidebar::handle_load_with_preheat(int slot_index, std::optional<int> head) {
     if (helix::ui::notify_if_filament_op_unavailable(AmsState::instance().get_backend(), slot_index,
                                                      /*load=*/true)) {
         return;
@@ -1995,6 +2006,17 @@ void AmsOperationSidebar::handle_load_with_preheat(int slot_index) {
         return;
     }
 
+    // A slot that can feed two heads asks which one before anything moves. The
+    // dialog offers two: a backend offering more loads where the slot feeds now.
+    const auto* chooser = backend ? backend->as<helix::ILoadHeadChoice>() : nullptr;
+    if (!head && chooser && plan.ams_call == helix::ui::AmsCall::Load) {
+        if (const std::vector<int> heads = chooser->load_heads_for_slot(plan.ams_arg);
+            heads.size() == 2) {
+            ask_load_head(slot_index, heads);
+            return;
+        }
+    }
+
     // The stepper is armed now, before any preheat. plan.ams_call carries the
     // load-vs-swap answer (needs_unload_before_load, centralized so the UI and
     // backend agree — K1 CFS reports a preloaded cassette slot with an empty
@@ -2013,7 +2035,35 @@ void AmsOperationSidebar::handle_load_with_preheat(int slot_index) {
     run_backend_op_after_preheat(
         FilamentHeatOp::Load,
         helix::ui::preheat_skip_reason(plan, StandardMacroSlot::LoadFilament, backend), slot_index,
-        [slot_index](FilamentOpTicket ticket) { dispatch_backend_load(slot_index, ticket); });
+        [slot_index, head](FilamentOpTicket ticket) {
+            dispatch_backend_load(slot_index, ticket, head);
+        });
+}
+
+void AmsOperationSidebar::ask_load_head(int slot_index, const std::vector<int>& heads) {
+    AmsBackend* backend = AmsState::instance().get_backend();
+    if (!backend || heads.size() < 2) {
+        return;
+    }
+    // Each button names a head and loads into it; the head the slot feeds now is the primary.
+    const std::string here = active_backend_head_name_label(*backend, heads[0]);
+    const std::string there = active_backend_head_name_label(*backend, heads[1]);
+    auto token = lifetime_.token();
+    auto load_into = [this, token, slot_index](int head) {
+        return [this, token, slot_index, head]() {
+            if (token.expired()) { // L081_OK: modal buttons run on the main thread
+                return;
+            }
+            handle_load_with_preheat(slot_index, head);
+        };
+    };
+    ConfirmOptions options;
+    options.on_cancel = load_into(heads[1]);
+    options.cancel_text = there.c_str();
+    options.owner_token = token;
+    modal_confirm(lv_tr("Load into which tool?"),
+                  lv_tr("This spool can load into either toolhead."), ModalSeverity::Info,
+                  here.c_str(), load_into(heads[0]), options);
 }
 
 void AmsOperationSidebar::run_backend_op_after_preheat(

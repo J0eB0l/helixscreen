@@ -5737,6 +5737,7 @@
   <translation tag="This screen goes on once the printer is back." zh="打印机恢复后，此屏幕将继续。"/>
   <translation tag="This sets the nozzle size in the printer config." zh="这会在打印机配置中设置喷嘴尺寸。"/>
   <translation tag="This slot feeds no tool" zh="此槽位不向任何工具供料"/>
+  <translation tag="This spool can load into either toolhead." zh="此料盘可以加载到任一工具头。"/>
   <translation tag="This spool ran out, so the CFS cannot pull the leftover filament back." zh="此料盘已用完，CFS 无法将剩余耗材抽回。"/>
   <translation tag="This spool&apos;s details haven&apos;t loaded from Spoolman yet. Try Save again." zh="此料盘的详细信息尚未从 Spoolman 加载。请再次点击保存。"/>
   <translation tag="This system does not support bypass mode" zh="此系统不支持旁通模式"/>

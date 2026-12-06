@@ -428,8 +428,11 @@ nlohmann::json AmsBackendAfc::required_status_objects(const std::vector<std::str
         {"extruder_name", "is_standalone", "lane_loaded", "next_pickup", "on_shuttle", "status",
          "tool_end", "tool_end_status", "tool_start", "tool_start_status"});
     // Unit-level objects (AFC_BoxTurtle, AFC_OpenAMS, AFC_ACE2, ...): topology arrays,
-    // plus an ACE's dryer and climate and a CFS unit's lane tags.
+    // plus an ACE's or a Bambu AMS's dryer and climate and a CFS unit's lane tags.
     static const json unit_fields = afc::unit_object_fields();
+    // Every key parse_switch() reads: which lanes a filament switch can route where.
+    static const json switch_fields =
+        helix::json_util::string_array({"answering", "calibrated", "outlets", "lanes"});
 
     json objects = json::object();
     for (const auto& name : afc_objects) {
@@ -445,6 +448,8 @@ nlohmann::json AmsBackendAfc::required_status_objects(const std::vector<std::str
             objects[name] = extruder_fields;
         } else if (name.rfind("AFC_led ", 0) == 0) {
             continue;
+        } else if (name.rfind("AFC_BridgeBox_switch ", 0) == 0) {
+            objects[name] = switch_fields;
         } else {
             objects[name] = unit_fields;
         }
@@ -913,6 +918,77 @@ int AmsBackendAfc::filament_head_count() const {
 std::optional<int> AmsBackendAfc::head_for_slot(int slot) const {
     std::lock_guard<std::mutex> lock(mutex_);
     return head_of_slot_unlocked(slot);
+}
+
+std::optional<int> AmsBackendAfc::head_of_extruder_unlocked(const std::string& extruder) const {
+    for (size_t h = 0; h < heads_.size(); ++h) {
+        if (names_extruder_unlocked(extruder, heads_[h].section)) {
+            return static_cast<int>(h);
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string>
+AmsBackendAfc::switch_extruders_locked(const std::string& lane_name) const {
+    for (const auto& [name, sw] : switches_) {
+        const auto lane = sw.lanes.find(lane_name);
+        if (lane == sw.lanes.end()) {
+            continue;
+        }
+        // Uncalibrated, the switch cannot route a load anywhere it does not already go.
+        if (!sw.answering || !sw.calibrated) {
+            return {};
+        }
+        std::vector<std::string> extruders{lane->second};
+        for (const auto& [letter, extruder] : sw.outlets) {
+            if (extruder != lane->second) {
+                extruders.push_back(extruder);
+            }
+        }
+        return extruders.size() > 1 ? extruders : std::vector<std::string>{};
+    }
+    return {};
+}
+
+std::vector<int> AmsBackendAfc::load_heads_for_slot(int slot) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto* entry = slot < 0 ? nullptr : slots_.get(slot);
+    if (entry == nullptr) {
+        return {};
+    }
+    std::vector<int> heads;
+    for (const auto& extruder : switch_extruders_locked(entry->backend_name)) {
+        const auto head = head_of_extruder_unlocked(extruder);
+        // An outlet on no head this screen knows offers nothing it could name.
+        if (!head) {
+            return {};
+        }
+        heads.push_back(*head);
+    }
+    return heads;
+}
+
+AmsError AmsBackendAfc::set_load_head(int slot, int head) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto* entry = slot < 0 ? nullptr : slots_.get(slot);
+    if (entry == nullptr) {
+        return AmsErrorHelper::invalid_slot(lane_noun(), slot, system_info_.total_slots - 1);
+    }
+    const std::vector<std::string> extruders = switch_extruders_locked(entry->backend_name);
+    for (size_t i = 0; i < extruders.size(); ++i) {
+        if (head_of_extruder_unlocked(extruders[i]) != head) {
+            continue;
+        }
+        // The first is where the lane loads already.
+        if (i == 0) {
+            load_extruders_.erase(entry->backend_name);
+        } else {
+            load_extruders_[entry->backend_name] = extruders[i];
+        }
+        return AmsErrorHelper::success();
+    }
+    return AmsErrorHelper::invalid_parameter("head " + std::to_string(head));
 }
 
 std::optional<int> AmsBackendAfc::head_source_slot(int head, const AmsSystemInfo& info) const {
@@ -2036,6 +2112,9 @@ void AmsBackendAfc::handle_status(const nlohmann::json& params) {
                 if (it->second.ace) {
                     apply_ace_unit(unit_info, *it->second.ace);
                 }
+                if (it->second.bambu) {
+                    apply_bambu_unit(unit_info, *it->second.bambu);
+                }
                 if (it->second.cfs_lane_tags) {
                     for (const auto& [lane, tag] : *it->second.cfs_lane_tags) {
                         if (tag) {
@@ -2046,6 +2125,18 @@ void AmsBackendAfc::handle_status(const nlohmann::json& params) {
                     }
                 }
                 state_changed = true;
+            }
+        }
+
+        for (const auto& [name, delta] : frame.switches) {
+            AfcSwitch& sw = switches_[name];
+            sw.answering = delta.answering.value_or(sw.answering);
+            sw.calibrated = delta.calibrated.value_or(sw.calibrated);
+            if (delta.outlets) {
+                sw.outlets = *delta.outlets;
+            }
+            if (delta.lanes) {
+                sw.lanes = *delta.lanes;
             }
         }
 
@@ -3615,6 +3706,84 @@ void AmsBackendAfc::apply_ace_unit(const AfcUnitInfo& unit_info, const afc::AceU
     apply_unit_environment();
 }
 
+void AmsBackendAfc::apply_bambu_unit(const AfcUnitInfo& unit_info,
+                                     const afc::BambuUnitDelta& data) {
+    const std::string key = unit_info.type + " " + unit_info.name;
+    auto it = bambu_units_.find(key);
+    if (it == bambu_units_.end()) {
+        // A unit is one once it has said whether it has a heater; any other
+        // unit object can carry a `temperature` or `drying` of its own.
+        if (!data.has_heater) {
+            return;
+        }
+        it = bambu_units_.emplace(key, AfcBambuUnit{}).first;
+        it->second.name = unit_info.name;
+        // 35 C is the floor AFC_BambuAMS.py starts a cycle at; Bambu's AMS
+        // firmware takes a cycle of up to 48 hours.
+        it->second.dryer.min_temp_c = 35.0f;
+        it->second.dryer.max_duration_min = 48 * 60;
+        it->second.dryer.allows_during_print = true;
+        // The unit turns every spool free to spin, one heater for the box.
+        it->second.dryer.supports_rotation = true;
+    }
+    AfcBambuUnit& bambu = it->second;
+    DryerInfo& dryer = bambu.dryer;
+    if (data.has_heater) {
+        bambu.has_heater = *data.has_heater;
+    }
+    if (data.dry_max_temp_c) {
+        dryer.max_temp_c = *data.dry_max_temp_c;
+    }
+    dryer.supported = bambu.has_heater && dryer.max_temp_c > 0.0f;
+    if (data.drying) {
+        dryer.active = *data.drying;
+    }
+    if (data.dry_target_c) {
+        dryer.target_temp_c = data.dry_target_c->value_or(0.0f);
+    }
+    if (data.dry_remaining_min) {
+        dryer.remaining_min = data.dry_remaining_min->value_or(0);
+    }
+    if (data.dry_duration_min) {
+        dryer.duration_min = data.dry_duration_min->value_or(0);
+    }
+    if (data.dry_rotate) {
+        bambu.rotating = data.dry_rotate->value_or(0) != 0;
+    }
+    if (!dryer.active) {
+        dryer.target_temp_c = 0.0f;
+        dryer.remaining_min = 0;
+    }
+    if (data.temperature_c || data.humidity_pct) {
+        EnvironmentData env = bambu.environment.value_or(EnvironmentData{});
+        if (data.temperature_c) {
+            env.temperature_c = *data.temperature_c;
+            dryer.current_temp_c = *data.temperature_c;
+        }
+        if (data.humidity_pct) {
+            env.humidity_pct = *data.humidity_pct;
+            env.has_humidity = true;
+        }
+        bambu.environment = env;
+    }
+    apply_unit_environment();
+}
+
+std::optional<AmsBackendAfc::UnitDryer> AmsBackendAfc::unit_dryer_locked(int unit) const {
+    if (const AfcAceUnit* ace = ace_unit_locked(unit)) {
+        return UnitDryer{ace->name, ace->dryer, false, false};
+    }
+    if (unit < 0 || static_cast<size_t>(unit) >= system_info_.units.size()) {
+        return std::nullopt;
+    }
+    const auto it = bambu_units_.find(system_info_.units[static_cast<size_t>(unit)].name);
+    if (it == bambu_units_.end() || !it->second.dryer.supported) {
+        return std::nullopt;
+    }
+    return UnitDryer{it->second.name, it->second.dryer, true,
+                     it->second.dryer.active && it->second.rotating};
+}
+
 const AmsBackendAfc::AfcAceUnit* AmsBackendAfc::ace_unit_locked(int unit) const {
     if (unit < 0 || static_cast<size_t>(unit) >= system_info_.units.size()) {
         return nullptr;
@@ -3625,34 +3794,56 @@ const AmsBackendAfc::AfcAceUnit* AmsBackendAfc::ace_unit_locked(int unit) const 
 
 DryerInfo AmsBackendAfc::get_dryer_info(int unit) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    const AfcAceUnit* ace = ace_unit_locked(unit);
-    return ace ? ace->dryer : DryerInfo{};
+    const auto dryer = unit_dryer_locked(unit);
+    return dryer ? dryer->dryer : DryerInfo{};
 }
 
 AmsError AmsBackendAfc::start_drying(float temp_c, int duration_min, int fan_pct, int unit) {
     (void)fan_pct;
+    return start_unit_drying(temp_c, duration_min, unit, /*rotate=*/false);
+}
+
+AmsError AmsBackendAfc::start_drying_request(const DryingRequest& request) {
+    if (!request.rotate) {
+        return IDryer::start_drying_request(request);
+    }
+    if (!request.gates.empty()) {
+        return AmsErrorHelper::not_supported("Drying selected gates");
+    }
+    return start_unit_drying(request.temp_c, request.duration_min, request.unit, true);
+}
+
+AmsError AmsBackendAfc::start_unit_drying(float temp_c, int duration_min, int unit, bool rotate) {
     auto err = check_preconditions();
     if (!err.success()) {
         return err;
     }
-    std::string name;
-    DryerInfo dryer;
+    std::optional<UnitDryer> unit_dryer;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const AfcAceUnit* ace = ace_unit_locked(unit);
-        if (!ace) {
-            return AmsErrorHelper::not_supported("Dryer");
-        }
-        name = ace->name;
-        dryer = ace->dryer;
+        unit_dryer = unit_dryer_locked(unit);
     }
+    if (!unit_dryer) {
+        return AmsErrorHelper::not_supported("Dryer");
+    }
+    if (rotate && !unit_dryer->dryer.supports_rotation) {
+        return AmsErrorHelper::not_supported("Rotating spools while drying");
+    }
+    const std::string& name = unit_dryer->name;
     if (!IMoonrakerAPI::is_safe_gcode_param(name)) {
         return AmsErrorHelper::invalid_parameter("unit name " + name);
     }
-    const auto limits = DryerLimits::of(dryer);
+    const auto limits = DryerLimits::of(unit_dryer->dryer);
     const auto verdict = classify_dryer_request(limits, temp_c, duration_min);
     if (!verdict.accepted()) {
         return dryer_refusal_error(verdict, limits);
+    }
+    if (unit_dryer->bambu) {
+        spdlog::info("[AMS AFC] Starting Bambu AMS dryer on {}: {}°C for {} minutes{}", name,
+                     temp_c, duration_min, rotate ? ", turning the spools" : "");
+        return execute_gcode(fmt::format("AFC_BAMBU_HEATER_START UNIT={} TEMP={} TIME={}{}", name,
+                                         static_cast<int>(temp_c), duration_min,
+                                         rotate ? " ROTATE=1" : ""));
     }
     spdlog::info("[AMS AFC] Starting ACE dryer on {}: {}°C for {} minutes", name, temp_c,
                  duration_min);
@@ -3661,24 +3852,42 @@ AmsError AmsBackendAfc::start_drying(float temp_c, int duration_min, int fan_pct
 }
 
 AmsError AmsBackendAfc::stop_drying(int unit) {
-    std::string name;
+    std::optional<UnitDryer> unit_dryer;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const AfcAceUnit* ace = ace_unit_locked(unit);
-        if (!ace) {
-            return AmsErrorHelper::not_supported("Dryer");
-        }
-        name = ace->name;
+        unit_dryer = unit_dryer_locked(unit);
     }
+    if (!unit_dryer) {
+        return AmsErrorHelper::not_supported("Dryer");
+    }
+    const std::string& name = unit_dryer->name;
     if (!IMoonrakerAPI::is_safe_gcode_param(name)) {
         return AmsErrorHelper::invalid_parameter("unit name " + name);
+    }
+    if (unit_dryer->bambu) {
+        spdlog::info("[AMS AFC] Stopping Bambu AMS dryer on {}", name);
+        return execute_gcode("AFC_BAMBU_HEATER_STOP UNIT=" + name);
     }
     spdlog::info("[AMS AFC] Stopping ACE dryer on {}", name);
     return execute_gcode("AFC_ACE_DRY_STOP UNIT=" + name);
 }
 
 AmsError AmsBackendAfc::update_drying(float temp_c, int duration_min, int fan_pct, int unit) {
-    return restart_drying(*this, temp_c, duration_min, fan_pct, unit);
+    bool rotating = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto dryer = unit_dryer_locked(unit);
+        rotating = dryer && dryer->rotating;
+    }
+    if (!rotating) {
+        return restart_drying(*this, temp_c, duration_min, fan_pct, unit);
+    }
+    if (auto err = stop_drying(unit); !err.success()) {
+        return err;
+    }
+    const auto [target_temp, target_duration] =
+        restart_request(get_dryer_info(unit), temp_c, duration_min);
+    return start_unit_drying(target_temp, target_duration, unit, /*rotate=*/true);
 }
 
 bool AmsBackendAfc::supports_tool_park() const {
@@ -3740,6 +3949,11 @@ void AmsBackendAfc::apply_unit_environment() {
         const auto ace = ace_units_.find(unit.name);
         if (ace != ace_units_.end() && ace->second.environment) {
             unit.environment = ace->second.environment;
+            has_unit_environment_ = true;
+        }
+        const auto bambu = bambu_units_.find(unit.name);
+        if (bambu != bambu_units_.end() && bambu->second.environment) {
+            unit.environment = bambu->second.environment;
             has_unit_environment_ = true;
         }
     }
@@ -5466,6 +5680,7 @@ AmsError AmsBackendAfc::lane_load_refusal_locked() const {
 
 AmsError AmsBackendAfc::do_load_filament(int slot_index) {
     std::string lane_name;
+    std::string extruder;
     {
         std::lock_guard<std::mutex> lock(mutex_);
 
@@ -5487,6 +5702,10 @@ AmsError AmsBackendAfc::do_load_filament(int slot_index) {
             return AmsErrorHelper::invalid_slot(lane_noun(), slot_index,
                                                 system_info_.total_slots - 1);
         }
+        if (const auto chosen = load_extruders_.find(lane_name); chosen != load_extruders_.end()) {
+            extruder = chosen->second;
+            load_extruders_.erase(chosen);
+        }
     }
 
     // CHANGE_TOOL LANE={name} on every topology. AFC resolves the lane's own
@@ -5494,6 +5713,15 @@ AmsError AmsBackendAfc::do_load_filament(int slot_index) {
     // number cannot stand in for the lane: T numbers belong to lanes, SET_MAP
     // moves them, and several lanes can feed one head.
     std::string cmd = "CHANGE_TOOL LANE=" + lane_name;
+    if (!extruder.empty()) {
+        if (!IMoonrakerAPI::is_safe_gcode_param(extruder)) {
+            return AmsErrorHelper::invalid_parameter("extruder " + extruder);
+        }
+        // The switch moves the lane to the chosen extruder first, unloading it
+        // where it is loaded. One script: a refused move stops the load.
+        cmd = fmt::format("AFC_BRIDGEBOX_SWITCH_ASSIGN LANE={} EXTRUDER={} UNLOAD=1\n{}", lane_name,
+                          extruder, cmd);
+    }
 
     spdlog::info("[AMS AFC] Loading from lane {} (slot {})", lane_name, slot_index);
     // The load names its incoming lane until AFC's own next_lane takes over.

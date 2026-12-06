@@ -5977,6 +5977,7 @@ translations:
   This screen goes on once the printer is back.: "打印机恢复后，此屏幕将继续。"
   This sets the nozzle size in the printer config.: "这会在打印机配置中设置喷嘴尺寸。"
   This slot feeds no tool: '此槽位不向任何工具供料'
+  This spool can load into either toolhead.: '此料盘可以加载到任一工具头。'
   This spool ran out, so the CFS cannot pull the leftover filament back.: '此料盘已用完，CFS 无法将剩余耗材抽回。'
   This spool's details haven't loaded from Spoolman yet. Try Save again.: '此料盘的详细信息尚未从 Spoolman 加载。请再次点击保存。'
   This system does not support bypass mode: '此系统不支持旁通模式'

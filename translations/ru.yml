@@ -6065,6 +6065,7 @@ translations:
   This screen goes on once the printer is back.: "Этот экран продолжит, когда принтер снова будет на связи."
   This sets the nozzle size in the printer config.: "Задаёт размер сопла в конфигурации принтера."
   This slot feeds no tool: 'Этот слот не подаёт филамент ни в один инструмент'
+  This spool can load into either toolhead.: 'Эту катушку можно загрузить в любую из двух печатающих головок.'
   This spool ran out, so the CFS cannot pull the leftover filament back.: 'Эта катушка закончилась, поэтому CFS не может втянуть оставшийся филамент.'
   This spool's details haven't loaded from Spoolman yet. Try Save again.: 'Данные этой катушки ещё не загружены из Spoolman. Нажмите «Сохранить» ещё раз.'
   This system does not support bypass mode: 'Эта система не поддерживает режим обхода'

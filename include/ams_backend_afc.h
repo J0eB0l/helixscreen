@@ -9,6 +9,7 @@
 #include "ams_lane_faults.h"
 #include "ams_lane_move.h"
 #include "ams_lane_recovery.h"
+#include "ams_load_head_choice.h"
 #include "ams_load_sensor_place.h"
 #include "ams_narration_matcher.h"
 #include "ams_spool_retention.h"
@@ -26,6 +27,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -188,6 +190,7 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
                       public helix::ILaneFaults,
                       public helix::IToolPark,
                       public helix::ILoadSensorPlace,
+                      public helix::ILoadHeadChoice,
                       public helix::ITipForming {
   public:
     // The namespace is PRIVATE, deliberately NOT the shared "lane_data": AFC's
@@ -208,6 +211,9 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
         }
         if (tag == helix::type_tag<helix::ILoadSensorPlace>()) {
             return static_cast<helix::ILoadSensorPlace*>(this);
+        }
+        if (tag == helix::type_tag<helix::ILoadHeadChoice>()) {
+            return static_cast<helix::ILoadHeadChoice*>(this);
         }
         if (tag == helix::type_tag<helix::ILaneRecovery>()) {
             return static_cast<helix::ILaneRecovery*>(this);
@@ -232,6 +238,15 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
         }
         return AmsSubscriptionBackend::capability(tag);
     }
+
+    // ILoadHeadChoice: a lane behind a filament switch.
+    /// The extruders a filament switch can route @p slot's lane to, as heads,
+    /// the one it feeds now first. Empty for a lane on no switch, and while the
+    /// switch does not answer, is not calibrated or has an outlet on no head.
+    [[nodiscard]] std::vector<int> load_heads_for_slot(int slot) const override;
+    /// The next load of @p slot moves its lane to @p head's extruder first
+    /// (`AFC_BRIDGEBOX_SWITCH_ASSIGN ... UNLOAD=1`, in the same script).
+    AmsError set_load_head(int slot, int head) override;
 
     // ITipForming: [AFC_form_tip] (ams_backend_afc_tip_forming.cpp).
     [[nodiscard]] std::string tip_forming_unavailable_reason() const override;
@@ -403,18 +418,25 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
     }
 
     // ========================================================================
-    // Dryer (ACE Pro units run through AFC; every other unit reports none)
+    // Dryer (ACE Pro and Bambu AMS units run through AFC; every other unit reports none)
     // ========================================================================
 
-    /// The ACE unit's dryer, supported only once its object has published
-    /// `ace_dryer`; every other unit, and AFC without ACE support, has none.
+    /// The unit's dryer: an ACE's once its object has published `ace_dryer`, a
+    /// Bambu AMS's once it has published a heater with a drying limit. Every
+    /// other unit, and AFC without either, has none.
     [[nodiscard]] DryerInfo get_dryer_info(int unit = 0) const override;
-    /// `AFC_ACE_DRY UNIT=<name> TEMP=<C> DURATION=<min>`. AFC keeps FAN at its
-    /// own default: the ACE Pro firmware runs its fan at a fixed speed.
+    /// `AFC_ACE_DRY UNIT=<name> TEMP=<C> DURATION=<min>` on an ACE, AFC keeping
+    /// FAN at its own default (the ACE Pro firmware runs its fan at a fixed
+    /// speed); `AFC_BAMBU_HEATER_START UNIT=<name> TEMP=<C> TIME=<min>` on a
+    /// Bambu AMS.
     AmsError start_drying(float temp_c, int duration_min, int fan_pct = -1, int unit = 0) override;
-    /// `AFC_ACE_DRY_STOP UNIT=<name>`.
+    /// `AFC_ACE_DRY_STOP UNIT=<name>`, or `AFC_BAMBU_HEATER_STOP UNIT=<name>`.
     AmsError stop_drying(int unit = 0) override;
-    /// Stop and restart: AFC has no command that retargets a running cycle.
+    /// start_drying(), with `ROTATE=1` where the request turns the spools: a
+    /// Bambu AMS turns every spool free to spin, so it takes no gate selection.
+    AmsError start_drying_request(const DryingRequest& request) override;
+    /// Stop and restart: AFC has no command that retargets a running cycle. A
+    /// cycle that turns its spools restarts turning them.
     AmsError update_drying(float temp_c = -1, int duration_min = -1, int fan_pct = -1,
                            int unit = 0) override;
 
@@ -1825,6 +1847,47 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
 
     /// The ACE unit behind @p unit, or nullptr. Caller holds mutex_.
     [[nodiscard]] const AfcAceUnit* ace_unit_locked(int unit) const;
+
+    /// A Bambu AMS unit's dryer and climate (AFC_BambuAMS), keyed like ace_units_.
+    struct AfcBambuUnit {
+        std::string name; ///< AFC's unit name, the `UNIT=` of AFC_BAMBU_HEATER_START
+        DryerInfo dryer;  ///< supported once it publishes a heater with a drying limit
+        bool has_heater = false;
+        bool rotating = false; ///< The cycle turns the spools (`dry_rotate`)
+        std::optional<EnvironmentData> environment;
+    };
+    std::unordered_map<std::string, AfcBambuUnit> bambu_units_;
+    /// Folds one Bambu AMS unit object's dryer and climate in. Caller holds mutex_.
+    void apply_bambu_unit(const AfcUnitInfo& unit_info, const afc::BambuUnitDelta& data);
+
+    /// The dryer behind @p unit and the AFC unit name its commands take.
+    struct UnitDryer {
+        std::string name;
+        DryerInfo dryer;
+        bool bambu = false;    ///< Driven by AFC_BAMBU_HEATER_*, else AFC_ACE_DRY*
+        bool rotating = false; ///< The running cycle turns the spools
+    };
+    /// Start @p unit's dryer, turning its spools with @p rotate.
+    AmsError start_unit_drying(float temp_c, int duration_min, int unit, bool rotate);
+    /// The dryer behind @p unit, or nullopt where it has none. Caller holds mutex_.
+    [[nodiscard]] std::optional<UnitDryer> unit_dryer_locked(int unit) const;
+
+    /// A filament switch's routing (`AFC_BridgeBox_switch <name>`), by switch name.
+    struct AfcSwitch {
+        bool answering = false;
+        bool calibrated = false;
+        std::map<std::string, std::string> outlets; ///< outlet letter -> AFC extruder
+        std::map<std::string, std::string> lanes;   ///< lane -> AFC extruder it loads into
+    };
+    std::map<std::string, AfcSwitch> switches_;
+    /// Lane -> the AFC extruder its next load moves it to, from set_load_head().
+    std::unordered_map<std::string, std::string> load_extruders_;
+    /// The AFC extruders @p lane_name's switch can route it to, the one it
+    /// loads into now first; empty where there is no choice. Caller holds mutex_.
+    [[nodiscard]] std::vector<std::string>
+    switch_extruders_locked(const std::string& lane_name) const;
+    /// The head driving AFC extruder @p extruder, or nullopt. Caller holds mutex_.
+    [[nodiscard]] std::optional<int> head_of_extruder_unlocked(const std::string& extruder) const;
 
     /// What AFC itself has said about a lane, per observation source, built up
     /// field by field across status frames and keyed by lane name the way the
