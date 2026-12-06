@@ -1067,6 +1067,9 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
      */
     void query_initial_state();
 
+    /// A roster refresh's query answered: run the one asked for meanwhile, if any.
+    void finish_roster_refresh();
+
     /**
      * @brief Query lane data from Moonraker database
      *
@@ -1304,6 +1307,13 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
 
     /// rebuild_unit_map_from_klipper() once every known unit has lanes.
     void rebuild_unit_map_when_complete();
+
+    /// Query every AFC object again once the frame in hand is done: a unit that
+    /// joins at runtime (a pooled spare BridgeBox claims for a unit plugged in)
+    /// may have sent its object before AFC.units named it, and its lanes' state
+    /// before they had slots, and Moonraker resends neither. One query covers a
+    /// claim's several frames. @pre mutex_ held.
+    void schedule_roster_refresh_locked(const char* reason);
 
     /**
      * @brief Rebuild unit_lane_map_ from unit_infos_ and reorganize slots
@@ -1943,6 +1953,10 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
 
     // Unit-level info from flat string units and unit Klipper objects
     std::vector<AfcUnitInfo> unit_infos_; ///< Parsed from flat string "Type Name" units
+    /// A roster refresh query is queued or in flight.
+    bool roster_refresh_pending_ = false;
+    /// The roster changed again while one was: query once more after it.
+    bool roster_refresh_again_ = false;
 
     /// AFC_extruder SECTION names from the top-level AFC.extruders array, e.g.
     /// {"extruder", "extruder1", …} on a stock config and {"e0", "e1", …} on a
