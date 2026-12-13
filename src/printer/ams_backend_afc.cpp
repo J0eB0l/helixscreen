@@ -3847,6 +3847,9 @@ void AmsBackendAfc::apply_bambu_unit(const AfcUnitInfo& unit_info,
     if (data.dry_rotate) {
         bambu.rotating = data.dry_rotate->value_or(0) != 0;
     }
+    if (data.model) {
+        bambu.model = helix::text_io::to_lower(*data.model);
+    }
     if (!dryer.active) {
         dryer.target_temp_c = 0.0f;
         dryer.remaining_min = 0;
@@ -4049,9 +4052,12 @@ void AmsBackendAfc::apply_unit_environment() {
             has_unit_environment_ = true;
         }
         const auto bambu = bambu_units_.find(unit.name);
-        if (bambu != bambu_units_.end() && bambu->second.environment) {
-            unit.environment = bambu->second.environment;
-            has_unit_environment_ = true;
+        if (bambu != bambu_units_.end()) {
+            unit.model = bambu->second.model;
+            if (bambu->second.environment) {
+                unit.environment = bambu->second.environment;
+                has_unit_environment_ = true;
+            }
         }
     }
     if (oams_env_.empty()) {

@@ -1254,7 +1254,8 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
     /// their units. Returns true when there was one. @pre mutex_ held.
     bool apply_oams_environment(const std::vector<afc::OamsEnvironmentReading>& readings);
 
-    /// Attach oams_env_ to the OpenAMS unit each reading belongs to, re-derived
+    /// Attach oams_env_ to the OpenAMS unit each reading belongs to, and an ACE's
+    /// or a Bambu AMS's climate (and a Bambu AMS's model) to its unit, re-derived
     /// like buffer health because reorganize_slots() rebuilds every AmsUnit.
     /// @pre mutex_ held.
     void apply_unit_environment();
@@ -1883,6 +1884,7 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
         bool has_heater = false;
         bool rotating = false; ///< The cycle turns the spools (`dry_rotate`)
         std::optional<EnvironmentData> environment;
+        std::string model; ///< `ams_model`, which picks the unit's drawing; empty until sent
     };
     std::unordered_map<std::string, AfcBambuUnit> bambu_units_;
     /// Folds one Bambu AMS unit object's dryer and climate in. Caller holds mutex_.

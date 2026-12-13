@@ -88,6 +88,27 @@ TEST_CASE("unit shell: an OpenAMS unit with no reported model draws the same und
     }
 }
 
+TEST_CASE("unit shell: an AFC Bambu AMS draws the model it reports",
+          "[ams][unit-art][afc][afc_bambu]") {
+    const auto id = [](const char* name, const char* model, int lanes = 4) {
+        AmsSystemInfo info = one_unit(AmsType::AFC, name);
+        info.units[0].model = model;
+        info.units[0].slot_count = lanes;
+        const UnitShell* shell = unit_shell_for(info, 0);
+        return std::string(shell ? shell->id : "none");
+    };
+    CHECK(id("BambuAMS Bambu_AMS_1", "ams2") == "ams_2_pro");
+    CHECK(id("BambuAMS Bambu_AMS_1", "ams1") == "ams");
+    CHECK(id("BambuAMS Bambu_AMS_1", "boxed") == "ams");
+    CHECK(id("BambuAMS Bambu_AMS_1", "lite") == "ams_lite");
+    CHECK(id("BambuAMS AMS_HT", "ht", 1) == "ams_ht");
+    // The instance name is the user's: a turtle or an OpenAMS in it names nothing.
+    CHECK(id("BambuAMS Turtle_openams", "ams2") == "ams_2_pro");
+    // With no model, the single-lane unit is the AMS HT and the rest the AMS.
+    CHECK(id("BambuAMS Bambu_AMS_1", "") == "ams");
+    CHECK(id("BambuAMS AMS_HT", "", 1) == "ams_ht");
+}
+
 TEST_CASE("unit shell: a Quattro Box or an EMU is found through both of its firmwares",
           "[ams][unit-art]") {
     const auto id = [](AmsType type, const char* name) {

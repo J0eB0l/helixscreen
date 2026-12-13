@@ -188,6 +188,23 @@ TEST_CASE_METHOD(LVGLTestFixture, "AFC Bambu AMS: the dryer and climate reach th
     CHECK(afc.unit(0).environment.has_value());
 }
 
+TEST_CASE_METHOD(LVGLTestFixture, "AFC Bambu AMS: the reported model reaches the unit",
+                 "[afc][afc_bambu][ams]") {
+    helix::test::RegisteredBackend<AfcBambuHelper> reg{eight_lanes()};
+    AfcBambuHelper& afc = *reg;
+    afc.feed(pro_and_ams({{"ams_model", "ams2"}}));
+    REQUIRE(afc.get_system_info().units.size() == 2);
+    CHECK(afc.unit(0).model == "ams2");
+    // A unit that has not sent one reports none.
+    CHECK(afc.unit(1).model.empty());
+    // A later frame with only the model changes it.
+    afc.feed({{"AFC_BambuAMS Bambu_AMS_2", {{"ams_model", "AMS1"}}}});
+    CHECK(afc.unit(1).model == "ams1");
+    // A frame without the model keeps it.
+    afc.feed({{"AFC_BambuAMS Bambu_AMS_1", {{"humidity", 40}}}});
+    CHECK(afc.unit(0).model == "ams2");
+}
+
 TEST_CASE_METHOD(LVGLTestFixture, "AFC Bambu AMS: drying commands name the unit",
                  "[afc][afc_bambu][ams]") {
     helix::test::RegisteredBackend<AfcBambuHelper> reg{eight_lanes()};
