@@ -155,7 +155,8 @@ TEST_CASE_METHOD(XMLTestFixture, "A shared-heater dryer that rotates spools offe
 
     CHECK(subject_int("env_dry_gate_count") == 0);
     CHECK(subject_int("env_dry_rotate_visible") == 1);
-    CHECK_FALSE(lv_obj_is_hidden(find_widget("dry_gate_row")));
+    // Rotate sits with the controls; the empty chip row keeps the picture's height.
+    CHECK(lv_obj_is_hidden(find_widget("dry_gate_row")));
     CHECK_FALSE(lv_obj_is_hidden(find_widget("dry_rotate_wrap")));
 
     tap_rotate();
