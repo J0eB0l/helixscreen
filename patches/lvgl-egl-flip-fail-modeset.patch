@@ -1,0 +1,13 @@
+--- a/src/drivers/display/drm/lv_linux_drm_egl.c
++++ b/src/drivers/display/drm/lv_linux_drm_egl.c
+@@ -539,6 +539,10 @@
+         int status = drmModePageFlip(ctx->fd, ctx->drm_encoder->crtc_id, pending_fb->fb_id, flip_flags, ctx);
+         if(status < 0) {
+             LV_LOG_ERROR("Failed to enqueue page flip: %d", status);
++            /* Something else drove the CRTC after our first frame (on a Pi 5 at
++             * boot, the kernel console), so every flip fails while the panel
++             * keeps showing the console. Set the mode again with the next frame. */
++            ctx->crtc_isset = false;
+             return;
+         }
+         ctx->gbm_bo_flipped = ctx->gbm_bo_pending;
