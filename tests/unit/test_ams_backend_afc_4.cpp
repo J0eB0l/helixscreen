@@ -1029,6 +1029,26 @@ TEST_CASE_METHOD(AfcFourRunningLanes,
     }
 }
 
+// A toolchanger whose mounted head holds nothing reads as not loaded, but a lane
+// seated in another head still unloads: TOOL_UNLOAD LANE= picks that tool up.
+TEST_CASE_METHOD(AfcFourRunningLanes,
+                 "AFC unload_filament unloads a seated lane while the mounted head is empty",
+                 "[ams][afc][toolchanger]") {
+    helper.setup_toolchanger(4);
+    helper.feed_afc_stepper("lane2", {{"prep", true}, {"load", true}, {"tool_loaded", true}});
+    helper.set_filament_loaded(false);
+    helper.captured_gcodes.clear();
+
+    SECTION("the seated lane unloads") {
+        REQUIRE(helper.unload_filament(1));
+        CHECK(helper.has_gcode("TOOL_UNLOAD LANE=lane2"));
+    }
+    SECTION("a lane seated nowhere is still refused") {
+        CHECK(helper.unload_filament(0).result == AmsResult::WRONG_STATE);
+        CHECK(helper.captured_gcodes.empty());
+    }
+}
+
 // A lane frame arriving on its own while bypass is engaged still finds no lane
 // loaded, but the external spool is at the toolhead: the filament panel's Unload
 // reads exactly these two fields for the bypass target.

@@ -5879,15 +5879,20 @@ AmsError AmsBackendAfc::do_unload_filament(int slot_index) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
 
-        if (!system_info_.filament_loaded) {
-            return AmsErrorHelper::not_loaded();
-        }
-
         // Resolve the requested lane so AFC unloads THAT lane, picking up its
         // tool first if it isn't the one on the shuttle (#999). slot_index < 0
         // (the default) means "unload whatever is loaded" and leaves lane_name
         // empty. An index no slot has is refused before this hook runs.
         lane_name = slots_.name_of(slot_index);
+
+        // A named lane seated in a head that is not mounted can still be
+        // unloaded: filament_loaded speaks only for the mounted head.
+        const helix::printer::SlotEntry* entry =
+            lane_name.empty() ? nullptr : slots_.get(slot_index);
+        const bool lane_seated = entry != nullptr && entry->info.status == SlotStatus::LOADED;
+        if (!system_info_.filament_loaded && !lane_seated) {
+            return AmsErrorHelper::not_loaded();
+        }
     }
 
     // TOOL_UNLOAD [LANE=<lane>]: with LANE, AFC selects that lane's tool and
