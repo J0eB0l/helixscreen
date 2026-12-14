@@ -4770,6 +4770,7 @@ translations:
   Scan Cal: ''
   Scan Label: ''
   Scan QR Code: ''
+  Scan RFID Tag: ''
   Scan Spool QR Code: ''
   Scan and select a Bluetooth printer first: ''
   Scan for Printers: ''
@@ -5294,6 +5295,7 @@ translations:
   System detected: ''
   System is {}: ''
   T0, T1, T2: ''
+  Tag scan failed: ''
   TANGLE: ''
   TD-1 filament color detection: TD-1 filament colour detection
   TEMPERATURE SENSORS: ''

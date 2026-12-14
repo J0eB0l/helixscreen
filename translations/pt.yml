@@ -4793,6 +4793,7 @@ translations:
   Scan Cal: Cal de Scan
   Scan Label: Escanear Etiqueta
   Scan QR Code: Escanear Código QR
+  Scan RFID Tag: Ler etiqueta RFID
   Scan Spool QR Code: Escanear Código QR da Bobina
   Scan and select a Bluetooth printer first: Escaneie e selecione uma impressora Bluetooth primeiro
   Scan for Printers: Buscar Impressoras
@@ -5322,6 +5323,7 @@ translations:
   System detected: Sistema detectado
   System is {}: 'O sistema está: {}'
   T0, T1, T2: 'T0, T1, T2'
+  Tag scan failed: Falha ao ler a etiqueta
   TANGLE: EMARANHADO
   TD-1 filament color detection: Detecção de cor de filamento TD-1
   TEMPERATURE SENSORS: SENSORES DE TEMPERATURA

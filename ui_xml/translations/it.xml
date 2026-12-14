@@ -4639,6 +4639,7 @@
   <translation tag="Scan Cal" it="Cal. scan"/>
   <translation tag="Scan Label" it="Scansiona etichetta"/>
   <translation tag="Scan QR Code" it="Scansiona codice QR"/>
+  <translation tag="Scan RFID Tag" it="Scansiona tag RFID"/>
   <translation tag="Scan Spool QR Code" it="Scansiona codice QR bobina"/>
   <translation tag="Scan and select a Bluetooth printer first" it="Prima scansiona e seleziona una stampante Bluetooth"/>
   <translation tag="Scan for Printers" it="Cerca stampanti"/>
@@ -5166,6 +5167,7 @@
   <translation tag="TZ V6 2.0" it="TZ V6 2.0"/>
   <translation tag="Tab" it="Tab"/>
   <translation tag="Tag Parts" it="Contrassegna componenti"/>
+  <translation tag="Tag scan failed" it="Scansione del tag non riuscita"/>
   <translation tag="Take the PEI sheet off the heated bed, then tap Next. The toolheads probe the bare bed." it="Rimuovi il foglio PEI dal piano riscaldato, poi tocca Avanti. Le testine sondano il piano nudo."/>
   <translation tag="Take the build plate off when the printer asks, then continue." it="Rimuovi il piano di stampa quando la stampante lo chiede, poi continua."/>
   <translation tag="Takes 3-5 min. Do not interrupt." it="Richiede 3-5 min. Non interrompere."/>
