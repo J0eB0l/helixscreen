@@ -437,7 +437,8 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
     /// `AFC_ACE_DRY_STOP UNIT=<name>`, or `AFC_BAMBU_HEATER_STOP UNIT=<name>`.
     AmsError stop_drying(int unit = 0) override;
     /// start_drying(), with `ROTATE=1` where the request turns the spools: a
-    /// Bambu AMS turns every spool free to spin, so it takes no gate selection.
+    /// Bambu AMS, or an ACE whose AFC publishes `ace_dry_rotate`, turns every
+    /// spool free to spin, so it takes no gate selection.
     AmsError start_drying_request(const DryingRequest& request) override;
     /// Stop and restart: AFC has no command that retargets a running cycle. A
     /// cycle that turns its spools restarts turning them.
@@ -1844,6 +1845,7 @@ class AmsBackendAfc : public AmsSubscriptionBackend,
     struct AfcAceUnit {
         std::string name;       ///< AFC's unit name, the `UNIT=` of AFC_ACE_DRY
         bool has_dryer = false; ///< The object has published `ace_dryer`
+        bool rotating = false;  ///< The cycle turns the spools (`ace_dry_rotate`)
         DryerInfo dryer;
         std::optional<EnvironmentData> environment;
         /// Each ACE slot's RFID tag, by 0-based slot; nullopt where none was read.

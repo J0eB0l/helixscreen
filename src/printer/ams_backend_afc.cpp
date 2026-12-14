@@ -3768,6 +3768,11 @@ void AmsBackendAfc::apply_ace_unit(const AfcUnitInfo& unit_info, const afc::AceU
         ace.has_dryer = true;
         ace.dryer.active = afc::ace_dryer_running(*data.dryer_status);
     }
+    if (data.dry_rotate) {
+        // AFC_ACE_DRY ROTATE=1 turns every spool free to spin, one heater for the box.
+        ace.dryer.supports_rotation = true;
+        ace.rotating = *data.dry_rotate;
+    }
     if (data.dryer_target_c) {
         ace.dryer.target_temp_c = *data.dryer_target_c;
     }
@@ -3871,7 +3876,7 @@ void AmsBackendAfc::apply_bambu_unit(const AfcUnitInfo& unit_info,
 
 std::optional<AmsBackendAfc::UnitDryer> AmsBackendAfc::unit_dryer_locked(int unit) const {
     if (const AfcAceUnit* ace = ace_unit_locked(unit)) {
-        return UnitDryer{ace->name, ace->dryer, false, false};
+        return UnitDryer{ace->name, ace->dryer, false, ace->dryer.active && ace->rotating};
     }
     if (unit < 0 || static_cast<size_t>(unit) >= system_info_.units.size()) {
         return std::nullopt;
@@ -3945,10 +3950,11 @@ AmsError AmsBackendAfc::start_unit_drying(float temp_c, int duration_min, int un
                                          static_cast<int>(temp_c), duration_min,
                                          rotate ? " ROTATE=1" : ""));
     }
-    spdlog::info("[AMS AFC] Starting ACE dryer on {}: {}°C for {} minutes", name, temp_c,
-                 duration_min);
-    return execute_gcode(fmt::format("AFC_ACE_DRY UNIT={} TEMP={} DURATION={}", name,
-                                     static_cast<int>(temp_c), duration_min));
+    spdlog::info("[AMS AFC] Starting ACE dryer on {}: {}°C for {} minutes{}", name, temp_c,
+                 duration_min, rotate ? ", turning the spools" : "");
+    return execute_gcode(fmt::format("AFC_ACE_DRY UNIT={} TEMP={} DURATION={}{}", name,
+                                     static_cast<int>(temp_c), duration_min,
+                                     rotate ? " ROTATE=1" : ""));
 }
 
 AmsError AmsBackendAfc::stop_drying(int unit) {
