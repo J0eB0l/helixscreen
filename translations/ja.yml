@@ -4621,6 +4621,7 @@ translations:
   'Role:': '役割:'
   Roomy: ゆったり
   Rotate: 回転
+  Rotate Spool(s): スプールを回転
   Rotating tips for using your printer: プリンターの使い方のヒントを順に表示
   Rotation: 回転
   'Rotation: %d° - %ds remaining (or wait to retry)': '回転: %d° - %ds残り (待つと再試行)'

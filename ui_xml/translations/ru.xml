@@ -4532,6 +4532,7 @@
   <translation tag="Role:" ru="Тип:"/>
   <translation tag="Roomy" ru="Просторно"/>
   <translation tag="Rotate" ru="Вращать"/>
+  <translation tag="Rotate Spool(s)" ru="Вращать катушки"/>
   <translation tag="Rotating tips for using your printer" ru="Сменяющиеся советы по печати"/>
   <translation tag="Rotation" ru="Поворот"/>
   <translation tag="Rotation: %d° - %ds remaining (or wait to retry)" ru="Поворот: %d° - осталось %ds (или подождите для повтора)"/>

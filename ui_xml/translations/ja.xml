@@ -4472,6 +4472,7 @@
   <translation tag="Role:" ja="役割:"/>
   <translation tag="Roomy" ja="ゆったり"/>
   <translation tag="Rotate" ja="回転"/>
+  <translation tag="Rotate Spool(s)" ja="スプールを回転"/>
   <translation tag="Rotating tips for using your printer" ja="プリンターの使い方のヒントを順に表示"/>
   <translation tag="Rotation" ja="回転"/>
   <translation tag="Rotation: %d° - %ds remaining (or wait to retry)" ja="回転: %d° - %ds残り (待つと再試行)"/>
